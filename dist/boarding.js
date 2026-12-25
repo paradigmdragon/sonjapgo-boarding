@@ -15,6 +15,13 @@
   ];
   let board, view = 'all', current, shownAt;
   const picked = new Set();
+  const phase = {
+    sending:'요청 확인 중', queued:'실행 대기 중', running:'배포 절차 진행 중',
+    staged:'게시 준비 완료 · 게시 전', uncertain:'결과 확인 필요 · 재실행 보류',
+    failed:'배포 실패 · 운영 상태 확인 필요', gates_passed:'서버 검사 통과 · 최종 확인 전',
+    verified:'운영 반영 확인'
+  };
+  const routes = {sites:'Sites',github:'GitHub Actions',local:'Mac 직접 배포'};
   const node = (tag, cls, label) => {
     const el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -150,13 +157,6 @@
     if (plan.status === 'applied') {
       box.append(node('p','', '로컬 커밋 ' + plan.commit.slice(0,10) + ' · 변경 파일 ' + plan.changed + '개'));
       const release = plan.release;
-      const phase = {
-        sending:'요청 확인 중', queued:'실행 대기 중', running:'배포 중',
-        staged:'게시 준비 완료 · 게시 전', uncertain:'결과 확인 필요 · 재실행 보류',
-        failed:'배포 실패 · 운영 상태 확인 필요', gates_passed:'서버 검사 통과',
-        verified:'운영 반영 확인'
-      };
-      const routes = {sites:'Sites',github:'GitHub Actions',local:'Mac 직접 배포'};
       const tracked = release && Object.hasOwn(phase,release.status) &&
         Object.hasOwn(routes,release.route) && /^[0-9a-f]{40}$/.test(release.target);
       box.append(node('p','meta', tracked ?
@@ -338,7 +338,60 @@
     preview();
     drawList();
   }
+  // Updating this strip must leave the current search, picks and focus intact.
+  let sequence = 0, timer;
+  async function readProduction(epoch) {
+    const strip = $('production');
+    let delay = 60000;
+    if (epoch !== sequence || archived || board?.production_view !== true) return;
+    try {
+      const response = await fetch('/api/son/boarding/production', {
+        credentials:'same-origin', cache:'no-store', redirect:'error',
+        headers:{Accept:'application/json'}, signal:AbortSignal.timeout(10000),
+      });
+      if (epoch !== sequence) return;
+      if ([401,403,404].includes(response.status)) {
+        strip.replaceChildren();
+        strip.hidden = true;
+        return;
+      }
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw Error();
+      const {release:r} = await response.json();
+      if (epoch !== sequence) return;
+      if (r === null) {
+        strip.replaceChildren();
+        strip.hidden = true;
+      } else {
+        const tracking = {off:'',pending:' · GitHub 기록 미확인',synced:' · GitHub 기록 확인'};
+        if (!['local','github'].includes(r.route) || !Object.hasOwn(phase,r.status) || r.status === 'staged' ||
+          !Object.hasOwn(tracking,r.tracking) || !/^[0-9a-f]{40}$/.test(r.target) || typeof r.updated !== 'string') throw Error();
+        const when = timestamp(r.updated).join(' ');
+        if (!['verified','failed'].includes(r.status) || r.tracking === 'pending') delay = 12000;
+        const stale = delay === 12000 && Date.now() - Date.parse(r.updated) > 120000;
+        const issue = stale || ['uncertain','failed'].includes(r.status);
+        const info = routes[r.route] + ' · ' + r.target.slice(0,10) + tracking[r.tracking];
+        const label = phase[r.status] + (stale ? ' · 갱신 지연' : '');
+        const text = ['본체 최근 배포',label,info,'마지막 기록 ' + when + ' KST'];
+        if (strip.textContent !== text.join('')) {
+          strip.dataset.issue = String(issue);
+          strip.replaceChildren(node('b','',text[0]), node('span',issue ? 'badge issue':'badge',label),
+            node('span','info',info), node('time','',text[3]));
+        }
+        strip.hidden = false;
+      }
+    } catch {
+      if (epoch !== sequence) return;
+      strip.dataset.issue = 'true';
+      strip.replaceChildren(node('b','','본체 최근 배포'),node('span','info','상태를 불러오지 못했어. 잠시 후 다시 확인할게.'));
+      strip.hidden = false;
+    }
+    timer = setTimeout(() => readProduction(epoch), delay);
+  }
   async function refresh() {
+    const epoch = ++sequence;
+    clearTimeout(timer);
+    $('production').hidden = true;
+    $('production').replaceChildren();
     picked.clear();
     $('selection').replaceChildren();
     $('picked').textContent = '';
@@ -375,12 +428,15 @@
         !Number.isSafeInteger(data.selection.revision) || typeof data.selection.base_commit !== 'string' ||
         ![data.selection.requested,data.selection.needed].every(ids=>Array.isArray(ids) && ids.every(id=>data.saves.some(s=>s.id===id)))))
         throw new Error('선택한 세이브와 판본을 확인할 수 없어.');
+      if (epoch !== sequence) return;
       board = data;
       if (editable() && ['ready','blocked','stale'].includes(board.selection?.status))
         for (const id of board.selection.requested) picked.add(id);
       $('mode').textContent = archived ? '검증 기록' : '서버 연결';
       draw();
+      if (!archived && board.production_view === true) void readProduction(epoch);
     } catch (e) {
+      if (epoch !== sequence) return;
       board = undefined;
       $('dashboard').hidden = true;
       $('rows').replaceChildren();
@@ -393,7 +449,7 @@
       $('error').textContent = e.constructor === Error ? e.message : '연결 상태를 확인한 후 다시 시도해.';
       $('error').hidden = false;
     } finally {
-      $('refresh').disabled = false;
+      if (epoch === sequence) $('refresh').disabled = false;
     }
   }
   $('refresh').hidden = Boolean(archived);

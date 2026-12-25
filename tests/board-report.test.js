@@ -42,3 +42,11 @@ test('배포 결과는 선택한 판본만 표시하고 실행자와 근거 원�
   assert.deepEqual(saved.board.selection.release,{status:'staged',route:'sites',target:'b'.repeat(40)});
   assert.doesNotMatch(html,/private-id|raw-secret/);
 });
+
+test('본체 관제 권한과 배포 정보는 오프라인 보고서에서 제거한다',()=>{
+  const html=exportBoard({...empty,production_view:true,production:{target:'private-target',request:'internal-request'}});
+  const saved=JSON.parse(html.match(/<script id="capture" type="application\/json">(.+?)<\/script>/)[1]);
+  assert.equal(saved.board.production_view,undefined);
+  assert.equal(saved.board.production,undefined);
+  assert.doesNotMatch(html,/private-target|internal-request/);
+});

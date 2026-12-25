@@ -174,3 +174,65 @@ test('선택 변경 충돌은 새 판을 다시 불러오고 재시도하지 않
   assert.match($('picked').textContent,/선택 0건/);
   dom.window.close();
 });
+
+test('본체 상태만 갱신하며 선택을 유지하고 권한이 사라지면 앞선 상태를 지운다',async t=>{
+  const {dom,window,doc,$}=load();
+  t.after(()=>dom.window.close());
+  await new Promise(done=>setImmediate(done));
+  assert.equal($('production').hidden,true);
+  const release={route:'github',target:'a'.repeat(40),status:'running',tracking:'pending',updated:'2000-01-01T00:00:00Z'};
+  let code=200, polls=0, next;
+  // jsdom also uses this scheduler for AbortSignal.timeout.
+  window.setTimeout=(cb,ms)=>{if(ms===12000 || ms===60000) next={cb,ms};};
+  window.fetch=async(url,o)=>{
+    assert.equal(o.method,undefined);
+    if(url==='/api/son/boarding') return Response.json({...board,production_view:true});
+    assert.equal(url,'/api/son/boarding/production');
+    assert.equal(o.cache,'no-store');
+    assert.equal(o.credentials,'same-origin');
+    assert.equal(o.redirect,'error');
+    polls++;
+    return Response.json({release},{status:code});
+  };
+  await $('refresh').onclick();
+  await new Promise(done=>setImmediate(done));
+  assert.equal($('production').hidden,false);
+  assert.match($('production').textContent,/진행 중.*갱신 지연.*aaaaaaaaaa.*기록 미확인/);
+  $('filters').children[3].click();
+  doc.querySelector('.choose').click();
+  const selection=$('picked').textContent;
+  assert.match(selection,/선택 1건/);
+  assert.equal(next.ms,12000);
+  Object.assign(release,{status:'verified',tracking:'synced',updated:new Date().toISOString()});
+  await next.cb();
+  assert.match($('production').textContent,/운영 반영 확인.*GitHub 기록 확인/);
+  assert.equal(next.ms,60000);
+  assert.equal($('picked').textContent,selection);
+  code=503;
+  await next.cb();
+  assert.doesNotMatch($('production').textContent,/aaaaaaaaaa|반영 확인/);
+  assert.equal($('dashboard').hidden,false);
+  code=403;
+  const last=next;
+  await next.cb();
+  assert.equal(next,last);
+  assert.equal(polls,4);
+  assert.equal($('production').hidden,true);
+  assert.equal($('production').textContent,'');
+});
+
+test('앞선 상태 조회가 늦게 끝나도 권한 변경 후 화면에 남지 않는다',async()=>{
+  const {dom,window,$}=load();
+  await new Promise(done=>setImmediate(done));
+  let show=true, finish;
+  window.fetch=async url=>url==='/api/son/boarding' ? Response.json({...board,production_view:show}) :
+    new Promise(resolve=>{finish=resolve;});
+  await $('refresh').onclick();
+  show=false;
+  await $('refresh').onclick();
+  finish(Response.json({release:{route:'local',target:'a'.repeat(40),status:'verified',tracking:'off',updated:time}}));
+  await new Promise(done=>setImmediate(done));
+  assert.equal($('production').hidden,true);
+  assert.equal($('production').textContent,'');
+  dom.window.close();
+});

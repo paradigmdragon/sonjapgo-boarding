@@ -2,6 +2,11 @@
 :root{color-scheme:light;--ink:#142f32;--muted:#526a70;--line:#dfe8e8;--green:#086b56;--mint:#ddf5ed;--navy:#102f33;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:var(--ink);background:#f3f7f6}
 body,h1,h2,h3,p,dl,dd{margin:0}
 [hidden]{display:none!important}
+#production{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:13px 17px;margin-bottom:16px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--green);border-radius:12px;font-size:15px}
+#production .info{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+#production time{color:var(--muted);font-size:13px;margin-left:auto;font-variant-numeric:tabular-nums}
+#production[data-issue=true]{border-left-color:#b6601e}
+@media(max-width:660px){#production .info{width:100%}#production time{margin-left:0}}
 button,input{font:inherit;color:inherit}
 button{background:#fff;border:1px solid var(--line);cursor:pointer;border-radius:10px}
 button:hover{border-color:#7daf9f}
