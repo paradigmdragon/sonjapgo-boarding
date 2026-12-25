@@ -7,3 +7,5 @@ node_modules/
 .sites-runtime/
 coverage/
 *.log
+.son/
+.son.json

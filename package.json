@@ -3,11 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "손잡고 탑승 시스템 — mock 기반 AI 개발관제 UI",
-  "engines": { "node": ">=22" },
+  "description": "손잡고 탑승 시스템 — Son Save 관제 및 별도 체험 화면",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "check": "node --check dist/app.js && node --check dist/data.js",
+    "check": "node --check dist/app.js && node --check dist/data.js && node --check dist/boarding.js && node --check tools/export-board.mjs && node --check tools/site-release.mjs",
     "test": "node --test",
-    "start": "python3 -m http.server 4173 --bind 127.0.0.1 --directory dist"
+    "start": "python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",
+    "test:ui": "node --test tools/ui-check.cjs",
+    "site:package": "node tools/site-release.mjs"
   }
 }
